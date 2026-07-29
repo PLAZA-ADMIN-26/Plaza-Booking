@@ -7,6 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   :root{
     --navy:#1f3a5f;
@@ -243,18 +244,18 @@
     font-weight:600;
     padding:2px 7px;
     display:flex;
-    align-items:center;
+    flex-direction:column;
+    justify-content:center;
     overflow:hidden;
-    white-space:nowrap;
-    text-overflow:ellipsis;
     cursor:pointer;
     box-shadow:0 1px 2px rgba(0,0,0,.25);
+    line-height:1.2;
   }
   .booking-bar.booking{background:var(--booking-blue);}
   .booking-bar.altro{background:var(--altro-red);}
   .booking-bar:hover{filter:brightness(1.08); z-index:4;}
-  .bar-name{font-weight:700;}
-  .bar-note{font-weight:500; opacity:.88;}
+  .bar-name{font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .bar-note{font-weight:500; font-size:10px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 
   /* ---------- MODAL ---------- */
   .overlay{
@@ -283,6 +284,12 @@
   .modal-actions{display:flex; gap:10px; margin-top:20px;}
   .modal-actions .btn{flex:1;}
   .meta-note{font-size:11.5px; color:var(--muted); margin-top:14px;}
+  .dev-section{margin-bottom:20px; padding-bottom:18px; border-bottom:1px solid var(--line);}
+  .dev-section:last-of-type{border-bottom:none;}
+  .dev-section h3{font-size:13px; color:var(--navy); margin-bottom:8px;}
+  .dev-count{font-size:13px; color:var(--ink); font-weight:600;}
+  .debug-info{font-size:11px; color:var(--muted); margin-top:14px; background:#f4f5f7; border-radius:8px; padding:10px 12px; line-height:1.6;}
+  .debug-info b{color:var(--navy-dark);}
 
   @media (max-width:640px){
     .toolbar{padding:12px;}
@@ -295,34 +302,6 @@
     .topbar-right .btn, .topbar .brand .btn{padding:9px 12px; font-size:13px;}
     .modal{padding:22px 18px 18px;}
     .field-row{flex-direction:column; gap:16px;}
-  }
-
-  /* ---------- STAMPA ---------- */
-  .print-header{display:none;}
-  @page{ size: landscape; margin:9mm; }
-  @media print{
-    *{
-      -webkit-print-color-adjust:exact !important;
-      print-color-adjust:exact !important;
-      color-adjust:exact !important;
-    }
-    body{background:#fff;}
-    #login-screen, .topbar, .toolbar, .overlay{display:none !important;}
-    #app{display:flex !important;}
-    .grid-wrap{padding:0; overflow:visible;}
-    .grid-scroll{overflow:visible !important;}
-    .grid-block{box-shadow:none; border:1px solid #999; page-break-inside:avoid; margin-bottom:0;}
-    .section-title{margin:0 0 4px; color:var(--navy) !important;}
-    #stanze-block{page-break-after:always;}
-    .print-header{
-      display:block;
-      text-align:center;
-      font-family:"Poppins","Segoe UI",Arial,sans-serif;
-      font-weight:700;
-      font-size:18px;
-      color:var(--navy);
-      margin-bottom:10px;
-    }
   }
 </style>
 </head>
@@ -337,8 +316,10 @@
     <div class="field">
       <label for="login-user">Utente</label>
       <select id="login-user">
-        <option value="Plaza1">Plaza1</option>
-        <option value="Plaza2">Plaza2</option>
+        <option value="Bruno">Bruno</option>
+        <option value="Davide">Davide</option>
+        <option value="Joshua">Joshua</option>
+        <option value="Mirko">Mirko</option>
       </select>
     </div>
     <div class="field">
@@ -360,6 +341,7 @@
       <button class="btn btn-secondary" id="new-booking-btn">+ Nuova prenotazione</button>
     </div>
     <div class="topbar-right">
+      <button class="btn btn-topbar" id="dev-btn" style="display:none;" title="Strumenti sviluppatore">🛠 Sviluppatore</button>
       <button class="btn btn-topbar" id="logout-btn" title="Esci e torna al login">⏻ Esci</button>
     </div>
   </div>
@@ -370,14 +352,12 @@
       <input type="month" id="month-picker">
       <button id="next-month">›</button>
     </div>
-    <button class="btn btn-secondary" id="print-btn">🖨 Stampa</button>
+    <button class="btn btn-secondary" id="print-btn">📄 Genera PDF</button>
     <div class="legend">
       <span class="lg-item"><span class="sw" style="background:var(--booking-blue)"></span>Booking.com</span>
       <span class="lg-item"><span class="sw" style="background:var(--altro-red)"></span>Diretto / Altro</span>
     </div>
   </div>
-
-  <div class="print-header" id="print-header"></div>
 
   <div class="grid-wrap">
     <div id="stanze-block"></div>
@@ -406,8 +386,8 @@
     </div>
     <div class="field-row">
       <div class="field">
-        <label for="f-nights">Lunghezza soggiorno (notti)</label>
-        <input type="number" id="f-nights" min="1" value="1">
+        <label for="f-checkout-date">Data check-out</label>
+        <input type="date" id="f-checkout-date">
       </div>
       <div class="field">
         <label for="f-checkout-time">Ora check-out</label>
@@ -422,8 +402,8 @@
     <div class="field">
       <label>Provenienza</label>
       <div class="radio-row">
-        <label class="radio-opt"><input type="radio" name="f-source" value="booking" checked> Booking.com</label>
-        <label class="radio-opt"><input type="radio" name="f-source" value="altro"> Diretto / Altro</label>
+        <label class="radio-opt"><input type="radio" name="f-source" value="booking"> Booking.com</label>
+        <label class="radio-opt"><input type="radio" name="f-source" value="altro" checked> Diretto / Altro</label>
       </div>
     </div>
     <div class="field">
@@ -437,6 +417,45 @@
       <button class="btn btn-primary" id="save-btn">Salva</button>
     </div>
     <div class="meta-note" id="meta-note"></div>
+  </div>
+</div>
+
+<!-- PANNELLO SVILUPPATORE (solo Joshua) -->
+<div class="overlay" id="dev-overlay">
+  <div class="modal" style="max-width:520px;">
+    <h2>🛠 Strumenti sviluppatore</h2>
+
+    <div class="field-hint" style="margin-bottom:16px;">
+      Le prenotazioni di test create qui sono isolate: non compaiono nel calendario reale visto da nessuno
+      (nemmeno da te) e non intaccano in alcun modo le prenotazioni vere. Servono solo per fare prove.
+    </div>
+
+    <div class="dev-section">
+      <h3>Dati di test</h3>
+      <div id="dev-test-count" class="dev-count">Prenotazioni di test presenti: —</div>
+      <div class="modal-actions" style="margin-top:8px;">
+        <button class="btn btn-secondary" id="dev-generate-btn" style="flex:1;">+ Crea 5 prenotazioni di test</button>
+        <button class="btn btn-danger" id="dev-delete-test-btn" style="flex:1;">Elimina tutte le prenotazioni di test</button>
+      </div>
+    </div>
+
+    <div class="dev-section">
+      <h3>Esportazione</h3>
+      <div class="field-hint" style="margin-bottom:8px;">Scarica un file con tutte le prenotazioni reali (per controlli o backup).</div>
+      <button class="btn btn-secondary" id="dev-export-btn" style="width:100%;">⬇ Esporta tutte le prenotazioni (JSON)</button>
+    </div>
+
+    <div class="dev-section">
+      <h3>Info tecniche</h3>
+      <div class="field-hint">
+        Con il tuo account, aprendo una prenotazione dal calendario vedrai in fondo al modulo
+        anche ID, data/ora esatta di creazione e ultima modifica, e chi l'ha modificata.
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="dev-close-btn" style="flex:1;">Chiudi</button>
+    </div>
   </div>
 </div>
 
@@ -455,8 +474,13 @@
   const auth = firebase.auth();
   const db = firebase.firestore();
 
-  // Gli utenti Plaza1/Plaza2 sono account email/password creati su Firebase Authentication
-  const USER_EMAILS = { 'Plaza1':'plaza1@plazahotel.local', 'Plaza2':'plaza2@plazahotel.local' };
+  // Gli utenti Bruno/Davide/Joshua/Mirko sono account email/password creati su Firebase Authentication
+  const USER_EMAILS = {
+    'Bruno':'bruno@plazahotel.local',
+    'Davide':'davide@plazahotel.local',
+    'Joshua':'joshua@plazahotel.local',
+    'Mirko':'mirko@plazahotel.local'
+  };
 
   let unsubscribeBookings = null;
 
@@ -493,6 +517,7 @@
 
   function pad2(n){ return String(n).padStart(2,'0'); }
   function toISO(y,m,d){ return `${y}-${pad2(m+1)}-${pad2(d)}`; }
+  function dateToISO(d){ return toISO(d.getFullYear(), d.getMonth(), d.getDate()); }
   function parseISO(s){
     const [y,m,d] = s.split('-').map(Number);
     return new Date(y, m-1, d);
@@ -549,6 +574,7 @@
     $('login-screen').style.display = 'none';
     $('app').style.display = 'flex';
     $('who-label').textContent = 'Connesso come ' + currentUser;
+    $('dev-btn').style.display = (currentUser === 'Joshua') ? 'inline-flex' : 'none';
 
     const now = new Date();
     viewYear = now.getFullYear();
@@ -575,6 +601,7 @@
       snapshot => {
         bookings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         renderAll();
+        updateDevTestCount();
       },
       err => {
         console.error('Errore lettura prenotazioni:', err);
@@ -582,6 +609,87 @@
       }
     );
   }
+
+  // ---------- PANNELLO SVILUPPATORE (solo Joshua) ----------
+  function updateDevTestCount(){
+    const el = $('dev-test-count');
+    if(!el) return;
+    const n = bookings.filter(b => b.isTest).length;
+    el.textContent = `Prenotazioni di test presenti: ${n}`;
+  }
+
+  $('dev-btn').addEventListener('click', () => {
+    updateDevTestCount();
+    $('dev-overlay').style.display = 'flex';
+  });
+  $('dev-close-btn').addEventListener('click', () => { $('dev-overlay').style.display = 'none'; });
+  $('dev-overlay').addEventListener('click', (e) => { if(e.target.id === 'dev-overlay') $('dev-overlay').style.display = 'none'; });
+
+  const TEST_GUEST_NAMES = ['Mario Rossi','Anna Verdi','Luca Bianchi','Sara Ferrari','Paolo Conti'];
+  $('dev-generate-btn').addEventListener('click', async () => {
+    $('dev-generate-btn').disabled = true;
+    try{
+      const nDays = daysInMonth(viewYear, viewMonth);
+      const batch = db.batch();
+      for(let i=0; i<5; i++){
+        const room = ROOMS[Math.floor(Math.random()*ROOMS.length)];
+        const day = 1 + Math.floor(Math.random()*Math.max(1, nDays-3));
+        const nights = 1 + Math.floor(Math.random()*3);
+        const source = Math.random() > 0.5 ? 'booking' : 'altro';
+        const ref = db.collection('bookings').doc();
+        batch.set(ref, {
+          roomId: room.id,
+          checkIn: toISO(viewYear, viewMonth, day),
+          checkInTime: '14:00',
+          nights,
+          checkOutTime: '12:00',
+          guest: 'TEST - ' + TEST_GUEST_NAMES[i % TEST_GUEST_NAMES.length],
+          notes: 'Prenotazione di test generata da Joshua',
+          source,
+          isTest: true,
+          createdBy: currentUser,
+          createdAt: new Date().toISOString()
+        });
+      }
+      await batch.commit();
+    }catch(e){
+      console.error(e);
+      alert('Errore durante la creazione delle prenotazioni di test.');
+    }finally{
+      $('dev-generate-btn').disabled = false;
+    }
+  });
+
+  $('dev-delete-test-btn').addEventListener('click', async () => {
+    const testDocs = bookings.filter(b => b.isTest);
+    if(testDocs.length === 0){ alert('Non ci sono prenotazioni di test da eliminare.'); return; }
+    if(!confirm(`Eliminare tutte le ${testDocs.length} prenotazioni di test? Le prenotazioni vere non vengono toccate.`)) return;
+    $('dev-delete-test-btn').disabled = true;
+    try{
+      const batch = db.batch();
+      testDocs.forEach(b => batch.delete(db.collection('bookings').doc(b.id)));
+      await batch.commit();
+    }catch(e){
+      console.error(e);
+      alert('Errore durante l\'eliminazione delle prenotazioni di test.');
+    }finally{
+      $('dev-delete-test-btn').disabled = false;
+    }
+  });
+
+  $('dev-export-btn').addEventListener('click', () => {
+    const realBookings = bookings.filter(b => !b.isTest);
+    const dataStr = JSON.stringify(realBookings, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `prenotazioni-plaza-export-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
 
   // ---------- MONTH NAV ----------
   $('prev-month').addEventListener('click', () => {
@@ -606,7 +714,52 @@
   function renderAll(){
     renderBlock('stanze-block', ROOMS.filter(r => r.group === 'stanze'), 'STANZA', false);
     renderBlock('villa-block', ROOMS.filter(r => r.group === 'villa'), 'VILLA', true);
-    $('print-header').textContent = `Albergo Plaza — Prenotazioni ${MONTH_NAMES[viewMonth]} ${viewYear}`;
+  }
+
+  // Calcola, per una stanza e un mese dati, l'elenco delle prenotazioni visibili
+  // con posizione in giorni-frazionari (0.5 = mezza giornata) e corsia assegnata
+  // (usata sia dalla griglia a schermo sia dalla generazione del PDF)
+  function computeRoomLayout(roomId, year, month, nDays){
+    const monthStartDT = new Date(year, month, 1, 0, 0, 0, 0);
+    const monthEndDT = new Date(year, month, nDays, 23, 59, 59, 999);
+
+    const roomBookings = bookings
+      .filter(b => b.roomId === roomId && !b.isTest)
+      .map(b => {
+        const startDT = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
+        const endDT = bookingEndDateTime(b.checkIn, b.nights, b.checkOutTime || '12:00');
+        return {b, startDT, endDT};
+      })
+      .filter(({startDT,endDT}) => startDT <= monthEndDT && endDT >= monthStartDT)
+      .sort((a,b2) => a.startDT - b2.startDT);
+
+    const lanesEnd = [];
+    const items = [];
+    roomBookings.forEach(item => {
+      let startFrac;
+      if(item.startDT < monthStartDT){
+        startFrac = 0;
+      } else {
+        const dayIdx = item.startDT.getDate() - 1;
+        startFrac = dayIdx + (item.startDT.getHours() < 12 ? 0 : 0.5);
+      }
+      let endFrac;
+      if(item.endDT > monthEndDT){
+        endFrac = nDays;
+      } else {
+        const dayIdx = item.endDT.getDate() - 1;
+        endFrac = dayIdx + (item.endDT.getHours() < 12 ? 0.5 : 1);
+      }
+      if(endFrac <= startFrac) endFrac = startFrac + 0.5;
+
+      let lane = 0;
+      while(lane < lanesEnd.length && lanesEnd[lane] > startFrac + 0.001) lane++;
+      lanesEnd[lane] = endFrac;
+
+      items.push({ b:item.b, startFrac, endFrac, lane });
+    });
+
+    return { items, laneCount: Math.max(1, lanesEnd.length) };
   }
 
   function renderBlock(containerId, rooms, headLabel, isVilla){
@@ -668,49 +821,16 @@
         body.appendChild(cell);
       }
 
-      // bookings overlapping this month, con precisione a mezza giornata (mattina/pomeriggio)
-      const monthStartDT = new Date(viewYear, viewMonth, 1, 0, 0, 0, 0);
-      const monthEndDT = new Date(viewYear, viewMonth, nDays, 23, 59, 59, 999);
-      const roomBookings = bookings
-        .filter(b => b.roomId === room.id)
-        .map(b => {
-          const startDT = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
-          const endDT = bookingEndDateTime(b.checkIn, b.nights, b.checkOutTime || '12:00');
-          return {b, startDT, endDT};
-        })
-        .filter(({startDT,endDT}) => startDT <= monthEndDT && endDT >= monthStartDT)
-        .sort((a,b2) => a.startDT - b2.startDT);
+      // bookings overlapping questo mese, con precisione a mezza giornata (mattina/pomeriggio)
+      const { items: roomItems, laneCount } = computeRoomLayout(room.id, viewYear, viewMonth, nDays);
 
-      const lanesEnd = []; // ultima posizione (in "giorni frazionari") occupata per corsia
-      roomBookings.forEach(item => {
-        // posizione di inizio, in giorni-frazionari dal 1° del mese (0 = inizio mese, 0.5 = mezzogiorno del giorno 1, ecc.)
-        let startFrac;
-        if(item.startDT < monthStartDT){
-          startFrac = 0;
-        } else {
-          const dayIdx = item.startDT.getDate() - 1;
-          startFrac = dayIdx + (item.startDT.getHours() < 12 ? 0 : 0.5);
-        }
-        // posizione di fine
-        let endFrac;
-        if(item.endDT > monthEndDT){
-          endFrac = nDays;
-        } else {
-          const dayIdx = item.endDT.getDate() - 1;
-          endFrac = dayIdx + (item.endDT.getHours() < 12 ? 0.5 : 1);
-        }
-        if(endFrac <= startFrac) endFrac = startFrac + 0.5;
-
-        let lane = 0;
-        while(lane < lanesEnd.length && lanesEnd[lane] > startFrac + 0.001) lane++;
-        lanesEnd[lane] = endFrac;
-
+      roomItems.forEach(item => {
         const bar = document.createElement('div');
         bar.className = 'booking-bar ' + (item.b.source === 'booking' ? 'booking' : 'altro');
-        bar.style.left = (startFrac*38 + 2) + 'px';
-        bar.style.width = Math.max(14, (endFrac-startFrac)*38 - 4) + 'px';
-        bar.style.top = (lane*22 + 4) + 'px';
-        bar.style.height = '18px';
+        bar.style.left = (item.startFrac*38 + 2) + 'px';
+        bar.style.width = Math.max(14, (item.endFrac-item.startFrac)*38 - 4) + 'px';
+        bar.style.top = (item.lane*30 + 4) + 'px';
+        bar.style.height = '26px';
         const nameSpan = document.createElement('span');
         nameSpan.className = 'bar-name';
         nameSpan.textContent = item.b.guest || '(senza nome)';
@@ -718,7 +838,7 @@
         if(item.b.notes){
           const noteSpan = document.createElement('span');
           noteSpan.className = 'bar-note';
-          noteSpan.textContent = ' — ' + item.b.notes;
+          noteSpan.textContent = item.b.notes;
           bar.appendChild(noteSpan);
         }
         const ciTime = item.b.checkInTime || '14:00';
@@ -728,9 +848,8 @@
         body.appendChild(bar);
       });
 
-      const nLanes = Math.max(1, lanesEnd.length);
-      row.style.minHeight = (nLanes*22 + 8) + 'px';
-      body.style.minHeight = (nLanes*22 + 8) + 'px';
+      row.style.minHeight = (laneCount*30 + 8) + 'px';
+      body.style.minHeight = (laneCount*30 + 8) + 'px';
 
       row.appendChild(body);
       inner.appendChild(row);
@@ -765,13 +884,14 @@
     $('modal-title').textContent = 'Nuova prenotazione';
     $('booking-id').value = '';
     populateRoomSelect(roomId);
-    $('f-checkin').value = checkInISO || toISO(viewYear, viewMonth, 1);
+    const ci = checkInISO || toISO(viewYear, viewMonth, 1);
+    $('f-checkin').value = ci;
     $('f-checkin-time').value = '14:00';
-    $('f-nights').value = 1;
+    $('f-checkout-date').value = dateToISO(addDays(parseISO(ci), 1));
     $('f-checkout-time').value = '12:00';
     $('f-guest').value = '';
     $('f-notes').value = '';
-    document.querySelector('input[name=f-source][value=booking]').checked = true;
+    document.querySelector('input[name=f-source][value=altro]').checked = true;
     $('delete-btn').style.display = 'none';
     $('modal-error').textContent = '';
     $('meta-note').textContent = '';
@@ -784,46 +904,198 @@
     populateRoomSelect(booking.roomId);
     $('f-checkin').value = booking.checkIn;
     $('f-checkin-time').value = booking.checkInTime || '14:00';
-    $('f-nights').value = booking.nights;
+    $('f-checkout-date').value = dateToISO(addDays(parseISO(booking.checkIn), booking.nights));
     $('f-checkout-time').value = booking.checkOutTime || '12:00';
     $('f-guest').value = booking.guest || '';
     $('f-notes').value = booking.notes || '';
     document.querySelector(`input[name=f-source][value=${booking.source}]`).checked = true;
     $('delete-btn').style.display = 'inline-flex';
     $('modal-error').textContent = '';
-    $('meta-note').textContent = booking.createdBy ? `Inserita da ${booking.createdBy}` : '';
+
+    if(currentUser === 'Joshua'){
+      const fmt = (iso) => {
+        if(!iso) return '—';
+        const d = new Date(iso);
+        return isNaN(d) ? iso : d.toLocaleString('it-IT');
+      };
+      $('meta-note').innerHTML = `
+        <div class="debug-info">
+          <div><b>ID:</b> ${booking.id}</div>
+          <div><b>Creata da:</b> ${booking.createdBy || '—'} — ${fmt(booking.createdAt)}</div>
+          <div><b>Ultima modifica:</b> ${booking.updatedBy || '—'} — ${fmt(booking.updatedAt)}</div>
+        </div>`;
+    } else {
+      $('meta-note').textContent = booking.createdBy ? `Inserita da ${booking.createdBy}` : '';
+    }
     $('overlay').style.display = 'flex';
   }
 
   $('new-booking-btn').addEventListener('click', () => openAddModal(null, toISO(viewYear, viewMonth, 1)));
 
-  $('print-btn').addEventListener('click', () => { window.print(); });
+  $('print-btn').addEventListener('click', generatePDF);
 
-  // Adatta la larghezza della griglia al foglio orizzontale prima di stampare
-  const PRINT_TARGET_WIDTH_PX = 1050; // larghezza utile approssimativa di un foglio A4/Letter orizzontale
-  window.addEventListener('beforeprint', () => {
-    document.querySelectorAll('.grid-inner').forEach(inner => {
-      const naturalWidth = inner.scrollWidth;
-      const naturalHeight = inner.scrollHeight;
-      let scale = PRINT_TARGET_WIDTH_PX / naturalWidth;
-      if(scale > 1) scale = 1;
-      inner.style.transform = `scale(${scale})`;
-      inner.style.transformOrigin = 'top left';
-      const scroll = inner.parentElement;
-      scroll.style.width = (naturalWidth * scale) + 'px';
-      scroll.style.height = (naturalHeight * scale) + 'px';
+  // ---------- GENERAZIONE PDF ----------
+  function fitText(doc, text, maxWidth){
+    if(!text) return '';
+    if(doc.getTextWidth(text) <= maxWidth) return text;
+    let t = text;
+    while(t.length > 1 && doc.getTextWidth(t + '…') > maxWidth){
+      t = t.slice(0, -1);
+    }
+    return t.length > 0 ? t + '…' : '';
+  }
+
+  function generatePDF(){
+    if(!window.jspdf){
+      alert('La libreria per generare il PDF non si è caricata. Controlla la connessione internet e riprova.');
+      return;
+    }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' });
+
+    const PAGE_W = 297, PAGE_H = 210;
+    const MARGIN = 9;
+    const usableW = PAGE_W - MARGIN*2;
+    const usableH = PAGE_H - MARGIN*2;
+
+    const nDays = daysInMonth(viewYear, viewMonth);
+    const monthLabel = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+
+    // ---- Titolo ----
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(16);
+    doc.setTextColor(31,58,95);
+    doc.text(`Albergo Plaza — Prenotazioni ${monthLabel}`, PAGE_W/2, MARGIN+3, {align:'center'});
+
+    // ---- Legenda ----
+    const legendY = MARGIN + 9;
+    doc.setFillColor(47,111,237);
+    doc.rect(MARGIN, legendY-3, 4, 4, 'F');
+    doc.setFont('helvetica','normal');
+    doc.setFontSize(9);
+    doc.setTextColor(30,30,30);
+    doc.text('Booking.com', MARGIN+6, legendY);
+    doc.setFillColor(216,67,58);
+    doc.rect(MARGIN+38, legendY-3, 4, 4, 'F');
+    doc.text('Diretto / Altro', MARGIN+44, legendY);
+
+    // ---- Impostazioni griglia ----
+    const gridTop = legendY + 5;
+    const gridAvailableH = usableH - (gridTop - MARGIN);
+    const labelW = 24;
+    const dayColW = (usableW - labelW) / nDays;
+    const headerH = 7;
+
+    const roomLayouts = ROOMS.map(room => ({
+      room,
+      layout: computeRoomLayout(room.id, viewYear, viewMonth, nDays)
+    }));
+
+    // altezza naturale di ogni riga in base al numero di corsie necessarie
+    const BASE_ROW_H = 8.3;
+    let rowHeights = roomLayouts.map(rl => BASE_ROW_H * Math.min(rl.layout.laneCount, 3));
+    const totalRowsH = rowHeights.reduce((a,b) => a+b, 0);
+    const availableForRows = gridAvailableH - headerH;
+    // scala le righe (in più o in meno) così la griglia riempie sempre tutta l'altezza della pagina
+    const rowScale = availableForRows / totalRowsH;
+    rowHeights = rowHeights.map(h => h * rowScale);
+
+    // ---- Intestazione griglia ----
+    let y = gridTop;
+    doc.setFillColor(31,58,95);
+    doc.rect(MARGIN, y, labelW, headerH, 'F');
+    doc.setTextColor(255,255,255);
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(8);
+    doc.text('STANZA', MARGIN+2, y+headerH/2+1.2);
+    for(let d=1; d<=nDays; d++){
+      const x = MARGIN + labelW + (d-1)*dayColW;
+      doc.setFillColor(31,58,95);
+      doc.rect(x, y, dayColW, headerH, 'F');
+      doc.setFontSize(6.5);
+      doc.text(String(d), x+dayColW/2, y+headerH/2+1, {align:'center'});
+    }
+    y += headerH;
+
+    // ---- Righe stanze ----
+    roomLayouts.forEach((rl, idx) => {
+      const { room, layout } = rl;
+      const rh = rowHeights[idx];
+      const isVilla = room.group === 'villa';
+
+      // linea più marcata tra i piani (109/201) e tra stanze e villa
+      if(room.floorBreak || (isVilla && idx > 0 && roomLayouts[idx-1].room.group !== 'villa')){
+        doc.setDrawColor(22,40,63);
+        doc.setLineWidth(0.7);
+        doc.line(MARGIN, y, MARGIN+usableW, y);
+      }
+
+      // etichetta stanza
+      if(isVilla){ doc.setFillColor(234,241,220); } else { doc.setFillColor(253,243,217); }
+      doc.rect(MARGIN, y, labelW, rh, 'F');
+      doc.setDrawColor(200,200,200);
+      doc.setLineWidth(0.15);
+      doc.rect(MARGIN, y, labelW, rh);
+      doc.setTextColor(22,40,63);
+      doc.setFont('helvetica','bold');
+      doc.setFontSize(8.5);
+      doc.text(room.label + (room.sub ? ' ' + room.sub : ''), MARGIN+2, y+rh/2+1.2);
+
+      // celle giorno (griglia leggera)
+      doc.setDrawColor(222,225,230);
+      doc.setLineWidth(0.1);
+      for(let d=1; d<=nDays; d++){
+        const x = MARGIN + labelW + (d-1)*dayColW;
+        doc.rect(x, y, dayColW, rh);
+      }
+
+      // prenotazioni
+      layout.items.forEach(item => {
+        const laneH = rh / layout.laneCount;
+        const xStart = MARGIN + labelW + item.startFrac*dayColW;
+        const barW = Math.max(2, (item.endFrac-item.startFrac)*dayColW - 0.6);
+        const barH = laneH - 0.8;
+        const bx = xStart + 0.3;
+        const by = y + item.lane*laneH + 0.4;
+
+        const color = item.b.source === 'booking' ? [47,111,237] : [216,67,58];
+        doc.setFillColor(color[0], color[1], color[2]);
+        if(doc.roundedRect){ doc.roundedRect(bx, by, barW, barH, 0.5, 0.5, 'F'); }
+        else { doc.rect(bx, by, barW, barH, 'F'); }
+
+        doc.setTextColor(255,255,255);
+        const innerPad = 1;
+        const maxTextWidth = barW - innerPad*2;
+        if(maxTextWidth > 3){
+          doc.setFont('helvetica','bold');
+          const nameSize = Math.max(5, Math.min(7.5, barH*2.6));
+          doc.setFontSize(nameSize);
+          const guestText = fitText(doc, item.b.guest || '(senza nome)', maxTextWidth);
+          const hasNote = !!item.b.notes && barH > 5;
+          const nameY = hasNote ? by + barH*0.42 : by + barH/2 + nameSize*0.14;
+          doc.text(guestText, bx+innerPad, nameY);
+          if(hasNote){
+            doc.setFont('helvetica','normal');
+            const noteSize = Math.max(4.5, Math.min(6.5, barH*2.1));
+            doc.setFontSize(noteSize);
+            const noteText = fitText(doc, item.b.notes, maxTextWidth);
+            doc.text(noteText, bx+innerPad, by + barH*0.8);
+          }
+        }
+      });
+
+      y += rh;
     });
-  });
-  window.addEventListener('afterprint', () => {
-    document.querySelectorAll('.grid-inner').forEach(inner => {
-      inner.style.transform = '';
-      inner.style.transformOrigin = '';
-    });
-    document.querySelectorAll('.grid-scroll').forEach(scroll => {
-      scroll.style.width = '';
-      scroll.style.height = '';
-    });
-  });
+
+    // bordo esterno della griglia
+    doc.setDrawColor(22,40,63);
+    doc.setLineWidth(0.5);
+    doc.rect(MARGIN, gridTop, usableW, y - gridTop);
+
+    const fileMonth = MONTH_NAMES[viewMonth].toLowerCase();
+    doc.save(`prenotazioni-plaza-${fileMonth}-${viewYear}.pdf`);
+  }
+
   $('cancel-btn').addEventListener('click', () => { $('overlay').style.display = 'none'; });
   $('overlay').addEventListener('click', (e) => { if(e.target.id === 'overlay') $('overlay').style.display = 'none'; });
 
@@ -832,14 +1104,19 @@
     const roomId = $('f-room').value;
     const checkIn = $('f-checkin').value;
     const checkInTime = $('f-checkin-time').value || '14:00';
-    const nights = parseInt($('f-nights').value, 10);
+    const checkOutDate = $('f-checkout-date').value;
     const checkOutTime = $('f-checkout-time').value || '12:00';
     const guest = $('f-guest').value.trim();
     const notes = $('f-notes').value.trim();
     const source = document.querySelector('input[name=f-source]:checked').value;
 
-    if(!checkIn || !nights || nights < 1){
-      $('modal-error').textContent = 'Inserisci una data di check-in e un numero di notti valido.';
+    if(!checkIn || !checkOutDate){
+      $('modal-error').textContent = 'Inserisci la data di check-in e la data di check-out.';
+      return;
+    }
+    const nights = Math.round((parseISO(checkOutDate) - parseISO(checkIn)) / 86400000);
+    if(!nights || nights < 1){
+      $('modal-error').textContent = 'La data di check-out deve essere successiva alla data di check-in.';
       return;
     }
     if(!guest){
@@ -851,6 +1128,7 @@
     const startDT = bookingStartDateTime(checkIn, checkInTime);
     const endDT = bookingEndDateTime(checkIn, nights, checkOutTime);
     const conflict = bookings.find(b => {
+      if(b.isTest) return false;
       if(b.roomId !== roomId) return false;
       if(id && b.id === id) return false;
       const bStart = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
