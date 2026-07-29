@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prenotazioni Hotel</title>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --navy:#1f3a5f;
+    --navy-dark:#16283f;
+    --cream:#fdf3d9;
+    --green:#55752f;
+    --green-dark:#3f5722;
+    --villa-cream:#eaf1dc;
+    --bg:#f4f5f7;
+    --ink:#1b2430;
+    --muted:#6b7280;
+    --line:#d7dae0;
+    --booking-blue:#2f6fed;
+    --altro-red:#d8433a;
+    --white:#ffffff;
+    --cell-w:38px;
+    --label-w:132px;
+    --lane-h:22px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{font-family:"Poppins","Segoe UI",Arial,sans-serif; margin:0;}
+
+  /* ---------- LOGIN ---------- */
+  #login-screen{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(160deg,var(--navy) 0%, var(--navy-dark) 55%, #10202f 100%);
+    padding:20px;
+  }
+  .login-card{
+    background:var(--white);
+    width:100%;
+    max-width:360px;
+    border-radius:14px;
+    padding:34px 30px 28px;
+    box-shadow:0 20px 50px rgba(0,0,0,.35);
+  }
+  .login-card .eyebrow{
+    letter-spacing:.14em;
+    font-size:11px;
+    color:var(--muted);
+    text-transform:uppercase;
+    font-weight:600;
+    text-align:center;
+  }
+  .login-logo{text-align:center; margin-bottom:8px;}
+  .login-logo img{width:100%; max-width:230px; height:auto;}
+  .login-card h1{
+    font-size:22px;
+    color:var(--navy);
+    margin:6px 0 22px;
+    line-height:1.15;
+    text-align:center;
+  }
+  .field{margin-bottom:16px;}
+  .field label{
+    display:block;
+    font-size:12.5px;
+    font-weight:600;
+    color:var(--navy);
+    margin-bottom:6px;
+  }
+  select, input[type=text], input[type=password], input[type=number], input[type=date], textarea, input[type=month]{
+    width:100%;
+    padding:10px 11px;
+    border:1.5px solid var(--line);
+    border-radius:8px;
+    font-size:14.5px;
+    font-family:inherit;
+    color:var(--ink);
+    background:var(--white);
+  }
+  select:focus, input:focus, textarea:focus{
+    outline:none;
+    border-color:var(--navy);
+  }
+  input[type=date]{
+    width:auto;
+    min-width:150px;
+    max-width:100%;
+    display:inline-block;
+  }
+  .btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    border:none;
+    border-radius:8px;
+    padding:11px 18px;
+    font-size:14.5px;
+    font-weight:600;
+    cursor:pointer;
+    font-family:inherit;
+  }
+  .btn-primary{background:var(--navy); color:#fff; width:100%; margin-top:4px;}
+  .btn-primary:hover{background:var(--navy-dark);}
+  .btn-secondary{background:#eef1f5; color:var(--navy);}
+  .btn-secondary:hover{background:#e3e7ee;}
+  .btn-danger{background:var(--altro-red); color:#fff;}
+  .btn-danger:hover{background:#b6362e;}
+  .btn-ghost{background:transparent; color:var(--navy); border:1.5px solid var(--line);}
+  .btn-topbar{background:rgba(255,255,255,.12); color:#fff; border:1.5px solid rgba(255,255,255,.4);}
+  .btn-topbar:hover{background:rgba(255,255,255,.22);}
+  .error-msg{
+    color:var(--altro-red);
+    font-size:13px;
+    margin-top:-6px;
+    margin-bottom:12px;
+    min-height:16px;
+  }
+
+  /* ---------- APP SHELL ---------- */
+  #app{display:none; min-height:100vh; flex-direction:column;}
+  .topbar{
+    background:var(--navy);
+    color:#fff;
+    padding:14px 22px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  .topbar .brand{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .topbar .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--cream);}
+  .topbar h1{font-size:19px; letter-spacing:.02em;}
+  .topbar .who{font-size:12.5px; opacity:.8;}
+  .topbar-right{display:flex; align-items:center; gap:10px; margin-left:auto; justify-content:flex-end;}
+
+  .toolbar{
+    background:#fff;
+    border-bottom:1px solid var(--line);
+    padding:14px 22px;
+    display:flex;
+    align-items:center;
+    gap:16px;
+    flex-wrap:wrap;
+  }
+  .month-nav{display:flex; align-items:center; gap:8px;}
+  .month-nav button{
+    background:#eef1f5; border:none; border-radius:8px; width:34px; height:34px;
+    font-size:16px; cursor:pointer; color:var(--navy); font-weight:700;
+  }
+  .month-nav button:hover{background:#e3e7ee;}
+  .month-nav input[type=month]{width:170px;}
+  .legend{display:flex; align-items:center; gap:16px; font-size:13px; color:var(--muted); margin-left:auto;}
+  .legend .lg-item{display:flex; align-items:center; gap:6px;}
+  .legend .sw{width:14px;height:14px;border-radius:4px;display:inline-block;}
+
+  .grid-wrap{
+    flex:1;
+    overflow:auto;
+    padding:22px;
+  }
+  .section-title{
+    font-size:13px;
+    font-weight:700;
+    color:var(--navy);
+    letter-spacing:.08em;
+    margin:0 0 8px;
+    text-transform:uppercase;
+  }
+  .grid-block{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+    margin-bottom:26px;
+    box-shadow:0 1px 3px rgba(20,30,50,.06);
+  }
+  .grid-scroll{overflow-x:auto;}
+  .grid-inner{min-width:max-content;}
+
+  .head-row{display:flex; position:sticky; top:0; z-index:5;}
+  .head-label{
+    width:var(--label-w); min-width:var(--label-w);
+    background:var(--navy);
+    color:#fff;
+    display:flex; align-items:center;
+    font-weight:700; font-size:13px;
+    padding-left:14px;
+    position:sticky; left:0; z-index:6;
+  }
+  .grid-block.villa .head-label, .grid-block.villa .head-row{background:var(--green);}
+  .grid-block.villa .head-label{background:var(--green);}
+  .head-day{
+    width:var(--cell-w); min-width:var(--cell-w);
+    background:var(--navy);
+    color:#fff;
+    text-align:center;
+    font-size:12.5px;
+    font-weight:700;
+    padding:10px 0;
+    border-left:1px solid rgba(255,255,255,.15);
+  }
+  .grid-block.villa .head-day{background:var(--green);}
+
+  .room-row{display:flex; border-top:1px solid var(--line);}
+  .room-row.floor-break{border-top:2px solid var(--navy-dark);}
+  .room-label{
+    width:var(--label-w); min-width:var(--label-w);
+    background:var(--cream);
+    display:flex; align-items:center;
+    font-weight:700; font-size:13.5px;
+    color:var(--navy-dark);
+    padding-left:14px;
+    position:sticky; left:0; z-index:3;
+  }
+  .grid-block.villa .room-label{background:var(--villa-cream);}
+  .room-label .sub{font-size:10.5px; font-weight:600; color:var(--muted); margin-left:4px;}
+
+  .row-body{position:relative; flex:1;}
+  .day-cell{
+    position:absolute; top:0; bottom:0;
+    border-left:1px solid var(--line);
+    cursor:pointer;
+  }
+  .day-cell:hover{background:#f2f6fc;}
+  .booking-bar{
+    position:absolute;
+    border-radius:6px;
+    color:#fff;
+    font-size:11.5px;
+    font-weight:600;
+    padding:2px 7px;
+    display:flex;
+    align-items:center;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    cursor:pointer;
+    box-shadow:0 1px 2px rgba(0,0,0,.25);
+  }
+  .booking-bar.booking{background:var(--booking-blue);}
+  .booking-bar.altro{background:var(--altro-red);}
+  .booking-bar:hover{filter:brightness(1.08); z-index:4;}
+
+  /* ---------- MODAL ---------- */
+  .overlay{
+    display:none;
+    position:fixed; inset:0;
+    background:rgba(15,22,35,.55);
+    align-items:center; justify-content:center;
+    z-index:50;
+    padding:16px;
+  }
+  .modal{
+    background:#fff;
+    width:100%; max-width:420px;
+    border-radius:14px;
+    padding:26px 26px 22px;
+    max-height:92vh;
+    overflow-y:auto;
+  }
+  .modal h2{font-size:19px; color:var(--navy); margin-bottom:18px;}
+  .field-row{display:flex; gap:12px;}
+  .field-row .field{flex:1;}
+  .field-hint{font-size:11.5px; color:var(--muted); margin-top:4px;}
+  .radio-row{display:flex; gap:18px; margin-top:4px;}
+  .radio-opt{display:flex; align-items:center; gap:7px; font-size:14px;}
+  .radio-opt input{width:auto;}
+  .modal-actions{display:flex; gap:10px; margin-top:20px;}
+  .modal-actions .btn{flex:1;}
+  .meta-note{font-size:11.5px; color:var(--muted); margin-top:14px;}
+
+  @media (max-width:640px){
+    .toolbar{padding:12px;}
+    .legend{margin-left:0;}
+    .grid-wrap{padding:12px;}
+    .topbar{padding:12px 14px;}
+    .topbar .who{display:none;}
+    .topbar h1{font-size:16px;}
+    .topbar-right{gap:8px;}
+    .topbar-right .btn, .topbar .brand .btn{padding:9px 12px; font-size:13px;}
+    .modal{padding:22px 18px 18px;}
+    .field-row{flex-direction:column; gap:16px;}
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo"><img src="data:image/png;base64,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" alt="Albergo Plaza"></div>
+    <div class="eyebrow">Accesso riservato</div>
+    <h1>Prenotazioni&nbsp;Hotel</h1>
+    <div class="field">
+      <label for="login-user">Utente</label>
+      <select id="login-user">
+        <option value="Plaza1">Plaza1</option>
+        <option value="Plaza2">Plaza2</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="login-pass">Password</label>
+      <input type="password" id="login-pass" placeholder="Password">
+    </div>
+    <div class="error-msg" id="login-error"></div>
+    <button class="btn btn-primary" id="login-btn">Accedi</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>Prenotazioni Hotel</h1>
+      <span class="who" id="who-label"></span>
+      <button class="btn btn-secondary" id="new-booking-btn">+ Nuova prenotazione</button>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-topbar" id="logout-btn" title="Esci e torna al login">⏻ Esci</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="month-nav">
+      <button id="prev-month">‹</button>
+      <input type="month" id="month-picker">
+      <button id="next-month">›</button>
+    </div>
+    <div class="legend">
+      <span class="lg-item"><span class="sw" style="background:var(--booking-blue)"></span>Booking.com</span>
+      <span class="lg-item"><span class="sw" style="background:var(--altro-red)"></span>Diretto / Altro</span>
+    </div>
+  </div>
+
+  <div class="grid-wrap">
+    <div id="stanze-block"></div>
+    <div id="villa-block"></div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="modal-title">Nuova prenotazione</h2>
+    <input type="hidden" id="booking-id">
+    <div class="field">
+      <label for="f-room">Stanza</label>
+      <select id="f-room"></select>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="f-checkin">Data check-in</label>
+        <input type="date" id="f-checkin">
+      </div>
+      <div class="field">
+        <label for="f-checkin-time">Ora check-in</label>
+        <input type="time" id="f-checkin-time" value="14:00">
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="f-nights">Lunghezza soggiorno (notti)</label>
+        <input type="number" id="f-nights" min="1" value="1">
+      </div>
+      <div class="field">
+        <label for="f-checkout-time">Ora check-out</label>
+        <input type="time" id="f-checkout-time" value="12:00">
+      </div>
+    </div>
+    <div class="field-hint">Utile per sapere se una camera si libera al mattino ed è disponibile per un altro ospite nel pomeriggio dello stesso giorno.</div>
+    <div class="field">
+      <label for="f-guest">Nome ospite</label>
+      <input type="text" id="f-guest" placeholder="Nome e cognome">
+    </div>
+    <div class="field">
+      <label>Provenienza</label>
+      <div class="radio-row">
+        <label class="radio-opt"><input type="radio" name="f-source" value="booking" checked> Booking.com</label>
+        <label class="radio-opt"><input type="radio" name="f-source" value="altro"> Diretto / Altro</label>
+      </div>
+    </div>
+    <div class="field">
+      <label for="f-notes">Note</label>
+      <textarea id="f-notes" rows="3" placeholder="Es. provenienza specifica, richieste particolari, telefono..."></textarea>
+    </div>
+    <div class="error-msg" id="modal-error"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="cancel-btn">Annulla</button>
+      <button class="btn btn-danger" id="delete-btn" style="display:none;">Elimina</button>
+      <button class="btn btn-primary" id="save-btn">Salva</button>
+    </div>
+    <div class="meta-note" id="meta-note"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------- FIREBASE ----------
+  const firebaseConfig = {
+    apiKey: "AIzaSyC9-vU2liJu0-xV1lMs7F4TBsFzOBZOoDk",
+    authDomain: "prenotazioni-plaza.firebaseapp.com",
+    projectId: "prenotazioni-plaza",
+    storageBucket: "prenotazioni-plaza.firebasestorage.app",
+    messagingSenderId: "1096849738859",
+    appId: "1:1096849738859:web:732a7e91968c394f98b52e"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  // Gli utenti Plaza1/Plaza2 sono account email/password creati su Firebase Authentication
+  const USER_EMAILS = { 'Plaza1':'plaza1@plazahotel.local', 'Plaza2':'plaza2@plazahotel.local' };
+
+  let unsubscribeBookings = null;
+
+  const ROOMS = [
+    {id:'101', label:'101', group:'stanze'},
+    {id:'102', label:'102', group:'stanze'},
+    {id:'103', label:'103', group:'stanze'},
+    {id:'104', label:'104', group:'stanze'},
+    {id:'105', label:'105', group:'stanze'},
+    {id:'106', label:'106', group:'stanze'},
+    {id:'107', label:'107', group:'stanze'},
+    {id:'108', label:'108', group:'stanze'},
+    {id:'109', label:'109', group:'stanze'},
+    {id:'201', label:'201', group:'stanze', floorBreak:true},
+    {id:'202', label:'202', group:'stanze'},
+    {id:'203', label:'203', group:'stanze'},
+    {id:'204', label:'204', group:'stanze'},
+    {id:'205', label:'205', group:'stanze'},
+    {id:'206', label:'206', group:'stanze'},
+    {id:'207', label:'207', group:'stanze'},
+    {id:'208', label:'208', group:'stanze'},
+    {id:'209', label:'209', sub:'(SPA)', group:'stanze'},
+    {id:'villa1', label:'VILLA 1', group:'villa'},
+    {id:'villa2', label:'VILLA 2', group:'villa'},
+  ];
+
+  const MONTH_NAMES = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+
+  let currentUser = null;
+  let bookings = [];
+  let viewYear, viewMonth; // viewMonth 0-indexed
+
+  const $ = (id) => document.getElementById(id);
+
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function toISO(y,m,d){ return `${y}-${pad2(m+1)}-${pad2(d)}`; }
+  function parseISO(s){
+    const [y,m,d] = s.split('-').map(Number);
+    return new Date(y, m-1, d);
+  }
+  function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+  function addDays(date, n){
+    const d = new Date(date);
+    d.setDate(d.getDate()+n);
+    return d;
+  }
+  function timeToHM(t){
+    const [h,mi] = (t || '00:00').split(':').map(Number);
+    return {h: h||0, mi: mi||0};
+  }
+  // Data/ora esatta di arrivo
+  function bookingStartDateTime(checkInISO, checkInTime){
+    const d = parseISO(checkInISO);
+    const {h,mi} = timeToHM(checkInTime);
+    d.setHours(h, mi, 0, 0);
+    return d;
+  }
+  // Data/ora esatta di partenza (giorno di check-in + notti, all'ora di check-out)
+  function bookingEndDateTime(checkInISO, nights, checkOutTime){
+    const d = addDays(parseISO(checkInISO), nights);
+    const {h,mi} = timeToHM(checkOutTime);
+    d.setHours(h, mi, 0, 0);
+    return d;
+  }
+
+  // ---------- LOGIN ----------
+  $('login-btn').addEventListener('click', doLogin);
+  $('login-pass').addEventListener('keydown', e => { if(e.key === 'Enter') doLogin(); });
+
+  function doLogin(){
+    const user = $('login-user').value;
+    const pass = $('login-pass').value;
+    const email = USER_EMAILS[user];
+    $('login-btn').disabled = true;
+    $('login-error').textContent = '';
+    auth.signInWithEmailAndPassword(email, pass)
+      .then(() => {
+        currentUser = user;
+        startApp();
+      })
+      .catch(() => {
+        $('login-error').textContent = 'Password non corretta.';
+      })
+      .finally(() => {
+        $('login-btn').disabled = false;
+      });
+  }
+
+  async function startApp(){
+    $('login-screen').style.display = 'none';
+    $('app').style.display = 'flex';
+    $('who-label').textContent = 'Connesso come ' + currentUser;
+
+    const now = new Date();
+    viewYear = now.getFullYear();
+    viewMonth = now.getMonth();
+    $('month-picker').value = `${viewYear}-${pad2(viewMonth+1)}`;
+
+    subscribeBookings();
+    renderAll();
+  }
+
+  $('logout-btn').addEventListener('click', () => {
+    if(unsubscribeBookings){ unsubscribeBookings(); unsubscribeBookings = null; }
+    auth.signOut();
+    currentUser = null;
+    bookings = [];
+    $('login-pass').value = '';
+    $('app').style.display = 'none';
+    $('login-screen').style.display = 'flex';
+  });
+
+  // ---------- DATABASE (Firestore, in tempo reale) ----------
+  function subscribeBookings(){
+    unsubscribeBookings = db.collection('bookings').onSnapshot(
+      snapshot => {
+        bookings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        renderAll();
+      },
+      err => {
+        console.error('Errore lettura prenotazioni:', err);
+        alert('Impossibile leggere le prenotazioni dal database. Controlla la connessione.');
+      }
+    );
+  }
+
+  // ---------- MONTH NAV ----------
+  $('prev-month').addEventListener('click', () => {
+    viewMonth--;
+    if(viewMonth < 0){ viewMonth = 11; viewYear--; }
+    $('month-picker').value = `${viewYear}-${pad2(viewMonth+1)}`;
+    renderAll();
+  });
+  $('next-month').addEventListener('click', () => {
+    viewMonth++;
+    if(viewMonth > 11){ viewMonth = 0; viewYear++; }
+    $('month-picker').value = `${viewYear}-${pad2(viewMonth+1)}`;
+    renderAll();
+  });
+  $('month-picker').addEventListener('change', (e) => {
+    const [y,m] = e.target.value.split('-').map(Number);
+    viewYear = y; viewMonth = m-1;
+    renderAll();
+  });
+
+  // ---------- RENDER ----------
+  function renderAll(){
+    renderBlock('stanze-block', ROOMS.filter(r => r.group === 'stanze'), 'STANZA', false);
+    renderBlock('villa-block', ROOMS.filter(r => r.group === 'villa'), 'VILLA', true);
+  }
+
+  function renderBlock(containerId, rooms, headLabel, isVilla){
+    const container = $(containerId);
+    container.innerHTML = '';
+
+    const nDays = daysInMonth(viewYear, viewMonth);
+    const totalWidth = nDays * 38; // matches --cell-w
+
+    const title = document.createElement('div');
+    title.className = 'section-title';
+    title.textContent = `${headLabel} — ${MONTH_NAMES[viewMonth]} ${viewYear}`;
+    container.appendChild(title);
+
+    const block = document.createElement('div');
+    block.className = 'grid-block' + (isVilla ? ' villa' : '');
+
+    const scroll = document.createElement('div');
+    scroll.className = 'grid-scroll';
+    const inner = document.createElement('div');
+    inner.className = 'grid-inner';
+
+    // header
+    const headRow = document.createElement('div');
+    headRow.className = 'head-row';
+    const headLabelEl = document.createElement('div');
+    headLabelEl.className = 'head-label';
+    headLabelEl.textContent = headLabel;
+    headRow.appendChild(headLabelEl);
+    for(let d=1; d<=nDays; d++){
+      const c = document.createElement('div');
+      c.className = 'head-day';
+      c.textContent = d;
+      headRow.appendChild(c);
+    }
+    inner.appendChild(headRow);
+
+    // rows
+    rooms.forEach(room => {
+      const row = document.createElement('div');
+      row.className = 'room-row' + (room.floorBreak ? ' floor-break' : '');
+
+      const label = document.createElement('div');
+      label.className = 'room-label';
+      label.innerHTML = room.label + (room.sub ? ` <span class="sub">${room.sub}</span>` : '');
+      row.appendChild(label);
+
+      const body = document.createElement('div');
+      body.className = 'row-body';
+      body.style.width = totalWidth + 'px';
+
+      // day cells (click to add)
+      for(let d=1; d<=nDays; d++){
+        const cell = document.createElement('div');
+        cell.className = 'day-cell';
+        cell.style.left = ((d-1)*38) + 'px';
+        cell.style.width = '38px';
+        cell.addEventListener('click', () => openAddModal(room.id, toISO(viewYear, viewMonth, d)));
+        body.appendChild(cell);
+      }
+
+      // bookings overlapping this month, con precisione a mezza giornata (mattina/pomeriggio)
+      const monthStartDT = new Date(viewYear, viewMonth, 1, 0, 0, 0, 0);
+      const monthEndDT = new Date(viewYear, viewMonth, nDays, 23, 59, 59, 999);
+      const roomBookings = bookings
+        .filter(b => b.roomId === room.id)
+        .map(b => {
+          const startDT = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
+          const endDT = bookingEndDateTime(b.checkIn, b.nights, b.checkOutTime || '12:00');
+          return {b, startDT, endDT};
+        })
+        .filter(({startDT,endDT}) => startDT <= monthEndDT && endDT >= monthStartDT)
+        .sort((a,b2) => a.startDT - b2.startDT);
+
+      const lanesEnd = []; // ultima posizione (in "giorni frazionari") occupata per corsia
+      roomBookings.forEach(item => {
+        // posizione di inizio, in giorni-frazionari dal 1° del mese (0 = inizio mese, 0.5 = mezzogiorno del giorno 1, ecc.)
+        let startFrac;
+        if(item.startDT < monthStartDT){
+          startFrac = 0;
+        } else {
+          const dayIdx = item.startDT.getDate() - 1;
+          startFrac = dayIdx + (item.startDT.getHours() < 12 ? 0 : 0.5);
+        }
+        // posizione di fine
+        let endFrac;
+        if(item.endDT > monthEndDT){
+          endFrac = nDays;
+        } else {
+          const dayIdx = item.endDT.getDate() - 1;
+          endFrac = dayIdx + (item.endDT.getHours() < 12 ? 0.5 : 1);
+        }
+        if(endFrac <= startFrac) endFrac = startFrac + 0.5;
+
+        let lane = 0;
+        while(lane < lanesEnd.length && lanesEnd[lane] > startFrac + 0.001) lane++;
+        lanesEnd[lane] = endFrac;
+
+        const bar = document.createElement('div');
+        bar.className = 'booking-bar ' + (item.b.source === 'booking' ? 'booking' : 'altro');
+        bar.style.left = (startFrac*38 + 2) + 'px';
+        bar.style.width = Math.max(14, (endFrac-startFrac)*38 - 4) + 'px';
+        bar.style.top = (lane*22 + 4) + 'px';
+        bar.style.height = '18px';
+        bar.textContent = item.b.guest || '(senza nome)';
+        const ciTime = item.b.checkInTime || '14:00';
+        const coTime = item.b.checkOutTime || '12:00';
+        bar.title = `${item.b.guest} — check-in ${ciTime}, check-out ${coTime}` + (item.b.notes ? ' — ' + item.b.notes : '');
+        bar.addEventListener('click', (ev) => { ev.stopPropagation(); openEditModal(item.b); });
+        body.appendChild(bar);
+      });
+
+      const nLanes = Math.max(1, lanesEnd.length);
+      row.style.minHeight = (nLanes*22 + 8) + 'px';
+      body.style.minHeight = (nLanes*22 + 8) + 'px';
+
+      row.appendChild(body);
+      inner.appendChild(row);
+    });
+
+    scroll.appendChild(inner);
+    block.appendChild(scroll);
+    container.appendChild(block);
+  }
+
+  // ---------- MODAL ----------
+  function populateRoomSelect(selectedId){
+    const sel = $('f-room');
+    sel.innerHTML = '';
+    const stanzeGroup = document.createElement('optgroup');
+    stanzeGroup.label = 'Stanze';
+    const villaGroup = document.createElement('optgroup');
+    villaGroup.label = 'Villa';
+    ROOMS.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = r.label + (r.sub ? ' ' + r.sub : '');
+      if(r.group === 'stanze') stanzeGroup.appendChild(opt);
+      else villaGroup.appendChild(opt);
+    });
+    sel.appendChild(stanzeGroup);
+    sel.appendChild(villaGroup);
+    if(selectedId) sel.value = selectedId;
+  }
+
+  function openAddModal(roomId, checkInISO){
+    $('modal-title').textContent = 'Nuova prenotazione';
+    $('booking-id').value = '';
+    populateRoomSelect(roomId);
+    $('f-checkin').value = checkInISO || toISO(viewYear, viewMonth, 1);
+    $('f-checkin-time').value = '14:00';
+    $('f-nights').value = 1;
+    $('f-checkout-time').value = '12:00';
+    $('f-guest').value = '';
+    $('f-notes').value = '';
+    document.querySelector('input[name=f-source][value=booking]').checked = true;
+    $('delete-btn').style.display = 'none';
+    $('modal-error').textContent = '';
+    $('meta-note').textContent = '';
+    $('overlay').style.display = 'flex';
+  }
+
+  function openEditModal(booking){
+    $('modal-title').textContent = 'Modifica prenotazione';
+    $('booking-id').value = booking.id;
+    populateRoomSelect(booking.roomId);
+    $('f-checkin').value = booking.checkIn;
+    $('f-checkin-time').value = booking.checkInTime || '14:00';
+    $('f-nights').value = booking.nights;
+    $('f-checkout-time').value = booking.checkOutTime || '12:00';
+    $('f-guest').value = booking.guest || '';
+    $('f-notes').value = booking.notes || '';
+    document.querySelector(`input[name=f-source][value=${booking.source}]`).checked = true;
+    $('delete-btn').style.display = 'inline-flex';
+    $('modal-error').textContent = '';
+    $('meta-note').textContent = booking.createdBy ? `Inserita da ${booking.createdBy}` : '';
+    $('overlay').style.display = 'flex';
+  }
+
+  $('new-booking-btn').addEventListener('click', () => openAddModal(null, toISO(viewYear, viewMonth, 1)));
+  $('cancel-btn').addEventListener('click', () => { $('overlay').style.display = 'none'; });
+  $('overlay').addEventListener('click', (e) => { if(e.target.id === 'overlay') $('overlay').style.display = 'none'; });
+
+  $('save-btn').addEventListener('click', async () => {
+    const id = $('booking-id').value;
+    const roomId = $('f-room').value;
+    const checkIn = $('f-checkin').value;
+    const checkInTime = $('f-checkin-time').value || '14:00';
+    const nights = parseInt($('f-nights').value, 10);
+    const checkOutTime = $('f-checkout-time').value || '12:00';
+    const guest = $('f-guest').value.trim();
+    const notes = $('f-notes').value.trim();
+    const source = document.querySelector('input[name=f-source]:checked').value;
+
+    if(!checkIn || !nights || nights < 1){
+      $('modal-error').textContent = 'Inserisci una data di check-in e un numero di notti valido.';
+      return;
+    }
+    if(!guest){
+      $('modal-error').textContent = 'Inserisci il nome dell\'ospite.';
+      return;
+    }
+
+    // precise overlap check (tiene conto degli orari, non solo dei giorni)
+    const startDT = bookingStartDateTime(checkIn, checkInTime);
+    const endDT = bookingEndDateTime(checkIn, nights, checkOutTime);
+    const conflict = bookings.find(b => {
+      if(b.roomId !== roomId) return false;
+      if(id && b.id === id) return false;
+      const bStart = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
+      const bEnd = bookingEndDateTime(b.checkIn, b.nights, b.checkOutTime || '12:00');
+      return startDT < bEnd && bStart < endDT;
+    });
+    if(conflict){
+      const proceed = confirm(`Attenzione: questa stanza risulta già occupata in queste date/orari da "${conflict.guest}". Salvare comunque?`);
+      if(!proceed) return;
+    }
+
+    try{
+      $('save-btn').disabled = true;
+      if(id){
+        await db.collection('bookings').doc(id).update({
+          roomId, checkIn, checkInTime, nights, checkOutTime, guest, notes, source,
+          updatedBy: currentUser,
+          updatedAt: new Date().toISOString()
+        });
+      } else {
+        await db.collection('bookings').add({
+          roomId, checkIn, checkInTime, nights, checkOutTime, guest, notes, source,
+          createdBy: currentUser,
+          createdAt: new Date().toISOString()
+        });
+      }
+      $('overlay').style.display = 'none';
+    }catch(e){
+      console.error(e);
+      $('modal-error').textContent = 'Errore durante il salvataggio. Riprova.';
+    }finally{
+      $('save-btn').disabled = false;
+    }
+  });
+
+  $('delete-btn').addEventListener('click', async () => {
+    const id = $('booking-id').value;
+    if(!id) return;
+    if(!confirm('Eliminare questa prenotazione?')) return;
+    try{
+      await db.collection('bookings').doc(id).delete();
+      $('overlay').style.display = 'none';
+    }catch(e){
+      console.error(e);
+      alert('Errore durante l\'eliminazione. Riprova.');
+    }
+  });
+
+})();
+</script>
+</body>
+</html>
