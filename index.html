@@ -214,8 +214,8 @@
   }
   .grid-block.villa .head-day{background:var(--green);}
 
-  .room-row{display:flex; border-top:1px solid var(--line);}
-  .room-row.floor-break{border-top:2px solid var(--navy-dark);}
+  .room-row{display:flex; border-top:2px solid var(--navy-dark);}
+  .room-row.floor-break{border-top:3px solid var(--navy-dark);}
   .room-label{
     width:var(--label-w); min-width:var(--label-w);
     background:var(--cream);
@@ -253,6 +253,8 @@
   .booking-bar.booking{background:var(--booking-blue);}
   .booking-bar.altro{background:var(--altro-red);}
   .booking-bar:hover{filter:brightness(1.08); z-index:4;}
+  .bar-name{font-weight:700;}
+  .bar-note{font-weight:500; opacity:.88;}
 
   /* ---------- MODAL ---------- */
   .overlay{
@@ -293,6 +295,34 @@
     .topbar-right .btn, .topbar .brand .btn{padding:9px 12px; font-size:13px;}
     .modal{padding:22px 18px 18px;}
     .field-row{flex-direction:column; gap:16px;}
+  }
+
+  /* ---------- STAMPA ---------- */
+  .print-header{display:none;}
+  @page{ size: landscape; margin:9mm; }
+  @media print{
+    *{
+      -webkit-print-color-adjust:exact !important;
+      print-color-adjust:exact !important;
+      color-adjust:exact !important;
+    }
+    body{background:#fff;}
+    #login-screen, .topbar, .toolbar, .overlay{display:none !important;}
+    #app{display:flex !important;}
+    .grid-wrap{padding:0; overflow:visible;}
+    .grid-scroll{overflow:visible !important;}
+    .grid-block{box-shadow:none; border:1px solid #999; page-break-inside:avoid; margin-bottom:0;}
+    .section-title{margin:0 0 4px; color:var(--navy) !important;}
+    #stanze-block{page-break-after:always;}
+    .print-header{
+      display:block;
+      text-align:center;
+      font-family:"Poppins","Segoe UI",Arial,sans-serif;
+      font-weight:700;
+      font-size:18px;
+      color:var(--navy);
+      margin-bottom:10px;
+    }
   }
 </style>
 </head>
@@ -340,11 +370,14 @@
       <input type="month" id="month-picker">
       <button id="next-month">›</button>
     </div>
+    <button class="btn btn-secondary" id="print-btn">🖨 Stampa</button>
     <div class="legend">
       <span class="lg-item"><span class="sw" style="background:var(--booking-blue)"></span>Booking.com</span>
       <span class="lg-item"><span class="sw" style="background:var(--altro-red)"></span>Diretto / Altro</span>
     </div>
   </div>
+
+  <div class="print-header" id="print-header"></div>
 
   <div class="grid-wrap">
     <div id="stanze-block"></div>
@@ -573,6 +606,7 @@
   function renderAll(){
     renderBlock('stanze-block', ROOMS.filter(r => r.group === 'stanze'), 'STANZA', false);
     renderBlock('villa-block', ROOMS.filter(r => r.group === 'villa'), 'VILLA', true);
+    $('print-header').textContent = `Albergo Plaza — Prenotazioni ${MONTH_NAMES[viewMonth]} ${viewYear}`;
   }
 
   function renderBlock(containerId, rooms, headLabel, isVilla){
@@ -677,7 +711,16 @@
         bar.style.width = Math.max(14, (endFrac-startFrac)*38 - 4) + 'px';
         bar.style.top = (lane*22 + 4) + 'px';
         bar.style.height = '18px';
-        bar.textContent = item.b.guest || '(senza nome)';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'bar-name';
+        nameSpan.textContent = item.b.guest || '(senza nome)';
+        bar.appendChild(nameSpan);
+        if(item.b.notes){
+          const noteSpan = document.createElement('span');
+          noteSpan.className = 'bar-note';
+          noteSpan.textContent = ' — ' + item.b.notes;
+          bar.appendChild(noteSpan);
+        }
         const ciTime = item.b.checkInTime || '14:00';
         const coTime = item.b.checkOutTime || '12:00';
         bar.title = `${item.b.guest} — check-in ${ciTime}, check-out ${coTime}` + (item.b.notes ? ' — ' + item.b.notes : '');
@@ -753,6 +796,34 @@
   }
 
   $('new-booking-btn').addEventListener('click', () => openAddModal(null, toISO(viewYear, viewMonth, 1)));
+
+  $('print-btn').addEventListener('click', () => { window.print(); });
+
+  // Adatta la larghezza della griglia al foglio orizzontale prima di stampare
+  const PRINT_TARGET_WIDTH_PX = 1050; // larghezza utile approssimativa di un foglio A4/Letter orizzontale
+  window.addEventListener('beforeprint', () => {
+    document.querySelectorAll('.grid-inner').forEach(inner => {
+      const naturalWidth = inner.scrollWidth;
+      const naturalHeight = inner.scrollHeight;
+      let scale = PRINT_TARGET_WIDTH_PX / naturalWidth;
+      if(scale > 1) scale = 1;
+      inner.style.transform = `scale(${scale})`;
+      inner.style.transformOrigin = 'top left';
+      const scroll = inner.parentElement;
+      scroll.style.width = (naturalWidth * scale) + 'px';
+      scroll.style.height = (naturalHeight * scale) + 'px';
+    });
+  });
+  window.addEventListener('afterprint', () => {
+    document.querySelectorAll('.grid-inner').forEach(inner => {
+      inner.style.transform = '';
+      inner.style.transformOrigin = '';
+    });
+    document.querySelectorAll('.grid-scroll').forEach(scroll => {
+      scroll.style.width = '';
+      scroll.style.height = '';
+    });
+  });
   $('cancel-btn').addEventListener('click', () => { $('overlay').style.display = 'none'; });
   $('overlay').addEventListener('click', (e) => { if(e.target.id === 'overlay') $('overlay').style.display = 'none'; });
 
