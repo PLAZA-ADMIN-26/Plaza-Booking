@@ -278,6 +278,39 @@
   .field-row{display:flex; gap:12px;}
   .field-row .field{flex:1;}
   .field-hint{font-size:11.5px; color:var(--muted); margin-top:4px;}
+  .room-checklist{
+    border:1.5px solid var(--line);
+    border-radius:8px;
+    padding:10px 12px;
+    max-height:170px;
+    overflow-y:auto;
+  }
+  .room-checklist-group-title{
+    font-size:11px;
+    font-weight:700;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:.06em;
+    margin:8px 0 4px;
+  }
+  .room-checklist-group-title:first-child{margin-top:0;}
+  .room-checklist-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(64px, 1fr));
+    gap:6px;
+  }
+  .room-checkbox{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    font-size:13px;
+    background:#f4f5f7;
+    border-radius:6px;
+    padding:5px 7px;
+    cursor:pointer;
+  }
+  .room-checkbox input{width:auto; margin:0;}
+  .room-checkbox input:disabled + span{color:var(--muted);}
   .radio-row{display:flex; gap:18px; margin-top:4px;}
   .radio-opt{display:flex; align-items:center; gap:7px; font-size:14px;}
   .radio-opt input{width:auto;}
@@ -371,8 +404,8 @@
     <h2 id="modal-title">Nuova prenotazione</h2>
     <input type="hidden" id="booking-id">
     <div class="field">
-      <label for="f-room">Stanza</label>
-      <select id="f-room"></select>
+      <label>Stanza <span id="f-room-hint" style="font-weight:400; color:var(--muted);">(puoi selezionarne più di una: stesso ospite, stesse date, camere diverse)</span></label>
+      <div id="f-rooms" class="room-checklist"></div>
     </div>
     <div class="field-row">
       <div class="field">
@@ -474,13 +507,9 @@
   const auth = firebase.auth();
   const db = firebase.firestore();
 
-  // Gli utenti Bruno/Davide/Joshua/Mirko sono account email/password creati su Firebase Authentication
-  const USER_EMAILS = {
-    'Bruno':'bruno@plazahotel.local',
-    'Davide':'davide@plazahotel.local',
-    'Joshua':'joshua@plazahotel.local',
-    'Mirko':'mirko@plazahotel.local'
-  };
+  // Login semplice: utente e password fissi, controllati direttamente nel codice
+  // (non richiede più Firebase Authentication — vedi le regole di Firestore da aggiornare di conseguenza)
+  const USERS = { 'Bruno':'Plaza2026', 'Davide':'Plaza2026', 'Joshua':'Plaza2026', 'Mirko':'Plaza2026' };
 
   let unsubscribeBookings = null;
 
@@ -554,20 +583,15 @@
   function doLogin(){
     const user = $('login-user').value;
     const pass = $('login-pass').value;
-    const email = USER_EMAILS[user];
     $('login-btn').disabled = true;
     $('login-error').textContent = '';
-    auth.signInWithEmailAndPassword(email, pass)
-      .then(() => {
-        currentUser = user;
-        startApp();
-      })
-      .catch(() => {
-        $('login-error').textContent = 'Password non corretta.';
-      })
-      .finally(() => {
-        $('login-btn').disabled = false;
-      });
+    if(USERS[user] && USERS[user] === pass){
+      currentUser = user;
+      startApp();
+    } else {
+      $('login-error').textContent = 'Password non corretta.';
+    }
+    $('login-btn').disabled = false;
   }
 
   async function startApp(){
@@ -587,7 +611,6 @@
 
   $('logout-btn').addEventListener('click', () => {
     if(unsubscribeBookings){ unsubscribeBookings(); unsubscribeBookings = null; }
-    auth.signOut();
     currentUser = null;
     bookings = [];
     $('login-pass').value = '';
@@ -861,29 +884,48 @@
   }
 
   // ---------- MODAL ----------
-  function populateRoomSelect(selectedId){
-    const sel = $('f-room');
-    sel.innerHTML = '';
-    const stanzeGroup = document.createElement('optgroup');
-    stanzeGroup.label = 'Stanze';
-    const villaGroup = document.createElement('optgroup');
-    villaGroup.label = 'Villa';
-    ROOMS.forEach(r => {
-      const opt = document.createElement('option');
-      opt.value = r.id;
-      opt.textContent = r.label + (r.sub ? ' ' + r.sub : '');
-      if(r.group === 'stanze') stanzeGroup.appendChild(opt);
-      else villaGroup.appendChild(opt);
+  function populateRoomChecklist(selectedIds, singleMode){
+    const container = $('f-rooms');
+    container.innerHTML = '';
+    const groups = [
+      { label:'Stanze', rooms: ROOMS.filter(r => r.group === 'stanze') },
+      { label:'Villa', rooms: ROOMS.filter(r => r.group === 'villa') }
+    ];
+    groups.forEach(g => {
+      const title = document.createElement('div');
+      title.className = 'room-checklist-group-title';
+      title.textContent = g.label;
+      container.appendChild(title);
+
+      const grid = document.createElement('div');
+      grid.className = 'room-checklist-grid';
+      g.rooms.forEach(r => {
+        const label = document.createElement('label');
+        label.className = 'room-checkbox';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = r.id;
+        input.checked = selectedIds.includes(r.id);
+        if(singleMode && !input.checked) input.disabled = true;
+        label.appendChild(input);
+        const span = document.createElement('span');
+        span.textContent = r.label + (r.sub ? ' ' + r.sub : '');
+        label.appendChild(span);
+        grid.appendChild(label);
+      });
+      container.appendChild(grid);
     });
-    sel.appendChild(stanzeGroup);
-    sel.appendChild(villaGroup);
-    if(selectedId) sel.value = selectedId;
+    $('f-room-hint').style.display = singleMode ? 'none' : 'inline';
+  }
+
+  function getSelectedRoomIds(){
+    return [...document.querySelectorAll('#f-rooms input[type=checkbox]:checked')].map(cb => cb.value);
   }
 
   function openAddModal(roomId, checkInISO){
     $('modal-title').textContent = 'Nuova prenotazione';
     $('booking-id').value = '';
-    populateRoomSelect(roomId);
+    populateRoomChecklist(roomId ? [roomId] : [], false);
     const ci = checkInISO || toISO(viewYear, viewMonth, 1);
     $('f-checkin').value = ci;
     $('f-checkin-time').value = '14:00';
@@ -901,7 +943,7 @@
   function openEditModal(booking){
     $('modal-title').textContent = 'Modifica prenotazione';
     $('booking-id').value = booking.id;
-    populateRoomSelect(booking.roomId);
+    populateRoomChecklist([booking.roomId], true);
     $('f-checkin').value = booking.checkIn;
     $('f-checkin-time').value = booking.checkInTime || '14:00';
     $('f-checkout-date').value = dateToISO(addDays(parseISO(booking.checkIn), booking.nights));
@@ -1101,7 +1143,7 @@
 
   $('save-btn').addEventListener('click', async () => {
     const id = $('booking-id').value;
-    const roomId = $('f-room').value;
+    const roomIds = getSelectedRoomIds();
     const checkIn = $('f-checkin').value;
     const checkInTime = $('f-checkin-time').value || '14:00';
     const checkOutDate = $('f-checkout-date').value;
@@ -1110,6 +1152,10 @@
     const notes = $('f-notes').value.trim();
     const source = document.querySelector('input[name=f-source]:checked').value;
 
+    if(roomIds.length === 0){
+      $('modal-error').textContent = 'Seleziona almeno una stanza.';
+      return;
+    }
     if(!checkIn || !checkOutDate){
       $('modal-error').textContent = 'Inserisci la data di check-in e la data di check-out.';
       return;
@@ -1124,36 +1170,50 @@
       return;
     }
 
-    // precise overlap check (tiene conto degli orari, non solo dei giorni)
+    // controllo sovrapposizioni preciso (orari inclusi), per ciascuna stanza selezionata
     const startDT = bookingStartDateTime(checkIn, checkInTime);
     const endDT = bookingEndDateTime(checkIn, nights, checkOutTime);
-    const conflict = bookings.find(b => {
-      if(b.isTest) return false;
-      if(b.roomId !== roomId) return false;
-      if(id && b.id === id) return false;
-      const bStart = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
-      const bEnd = bookingEndDateTime(b.checkIn, b.nights, b.checkOutTime || '12:00');
-      return startDT < bEnd && bStart < endDT;
+    const conflictingRooms = [];
+    roomIds.forEach(rId => {
+      const conflict = bookings.find(b => {
+        if(b.isTest) return false;
+        if(b.roomId !== rId) return false;
+        if(id && b.id === id) return false;
+        const bStart = bookingStartDateTime(b.checkIn, b.checkInTime || '14:00');
+        const bEnd = bookingEndDateTime(b.checkIn, b.nights, b.checkOutTime || '12:00');
+        return startDT < bEnd && bStart < endDT;
+      });
+      if(conflict){
+        const room = ROOMS.find(r => r.id === rId);
+        conflictingRooms.push(`${room ? room.label : rId} (occupata da "${conflict.guest}")`);
+      }
     });
-    if(conflict){
-      const proceed = confirm(`Attenzione: questa stanza risulta già occupata in queste date/orari da "${conflict.guest}". Salvare comunque?`);
+    if(conflictingRooms.length > 0){
+      const proceed = confirm(`Attenzione: queste stanze risultano già occupate in queste date/orari: ${conflictingRooms.join(', ')}. Salvare comunque?`);
       if(!proceed) return;
     }
 
     try{
       $('save-btn').disabled = true;
       if(id){
+        // modifica: una sola prenotazione, una sola stanza
         await db.collection('bookings').doc(id).update({
-          roomId, checkIn, checkInTime, nights, checkOutTime, guest, notes, source,
+          roomId: roomIds[0], checkIn, checkInTime, nights, checkOutTime, guest, notes, source,
           updatedBy: currentUser,
           updatedAt: new Date().toISOString()
         });
       } else {
-        await db.collection('bookings').add({
-          roomId, checkIn, checkInTime, nights, checkOutTime, guest, notes, source,
-          createdBy: currentUser,
-          createdAt: new Date().toISOString()
+        // nuova prenotazione: una voce per ciascuna stanza selezionata, stessi dati
+        const batch = db.batch();
+        roomIds.forEach(rId => {
+          const ref = db.collection('bookings').doc();
+          batch.set(ref, {
+            roomId: rId, checkIn, checkInTime, nights, checkOutTime, guest, notes, source,
+            createdBy: currentUser,
+            createdAt: new Date().toISOString()
+          });
         });
+        await batch.commit();
       }
       $('overlay').style.display = 'none';
     }catch(e){
