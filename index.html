@@ -479,6 +479,18 @@
     </div>
 
     <div class="dev-section">
+      <h3>Importazione (ripristino da backup)</h3>
+      <div class="field-hint" style="margin-bottom:8px;">
+        Carica un file JSON esportato in precedenza per ripristinarlo nel database — utile se dovessimo perdere i dati.
+        Le prenotazioni del file con lo stesso ID di una già esistente vengono aggiornate con i dati del file;
+        le altre prenotazioni già presenti restano invariate.
+      </div>
+      <input type="file" id="dev-import-file" accept="application/json,.json" style="width:100%; margin-bottom:8px; font-size:13px;">
+      <button class="btn btn-secondary" id="dev-import-btn" style="width:100%;">⬆ Importa prenotazioni da file</button>
+      <div class="field-hint" id="dev-import-status" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="dev-section">
       <h3>Info tecniche</h3>
       <div class="field-hint">
         Con il tuo account, aprendo una prenotazione dal calendario vedrai in fondo al modulo
@@ -714,6 +726,56 @@
     URL.revokeObjectURL(url);
   });
 
+  $('dev-import-btn').addEventListener('click', async () => {
+    const statusEl = $('dev-import-status');
+    const file = $('dev-import-file').files[0];
+    if(!file){
+      statusEl.textContent = 'Seleziona prima un file JSON da importare.';
+      return;
+    }
+
+    $('dev-import-btn').disabled = true;
+    statusEl.textContent = 'Lettura del file...';
+    try{
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if(!Array.isArray(data)) throw new Error('formato non valido');
+      if(data.length === 0){
+        statusEl.textContent = 'Il file non contiene prenotazioni.';
+        return;
+      }
+
+      const proceed = confirm(
+        `Il file contiene ${data.length} prenotazioni. Verranno scritte nel database: quelle con lo stesso ID di ` +
+        `una prenotazione già esistente saranno aggiornate con i dati del file, le altre prenotazioni già ` +
+        `presenti nel database non verranno toccate. Continuare?`
+      );
+      if(!proceed){ statusEl.textContent = ''; return; }
+
+      statusEl.textContent = 'Importazione in corso...';
+      const CHUNK_SIZE = 400; // limite di sicurezza per operazione batch di Firestore
+      let imported = 0;
+      for(let i=0; i<data.length; i += CHUNK_SIZE){
+        const chunk = data.slice(i, i + CHUNK_SIZE);
+        const batch = db.batch();
+        chunk.forEach(item => {
+          if(!item || !item.id || !item.roomId || !item.checkIn) return;
+          const { id: itemId, ...fields } = item;
+          batch.set(db.collection('bookings').doc(itemId), fields, { merge: true });
+        });
+        await batch.commit();
+        imported += chunk.length;
+      }
+      statusEl.textContent = `✓ Importazione completata: ${imported} prenotazioni scritte nel database.`;
+      $('dev-import-file').value = '';
+    }catch(e){
+      console.error(e);
+      statusEl.textContent = 'Errore: il file non è un JSON valido esportato da questo sito, oppure c\'è stato un problema di connessione.';
+    }finally{
+      $('dev-import-btn').disabled = false;
+    }
+  });
+
   // ---------- MONTH NAV ----------
   $('prev-month').addEventListener('click', () => {
     viewMonth--;
@@ -891,6 +953,7 @@
       { label:'Stanze', rooms: ROOMS.filter(r => r.group === 'stanze') },
       { label:'Villa', rooms: ROOMS.filter(r => r.group === 'villa') }
     ];
+    const allCheckboxes = [];
     groups.forEach(g => {
       const title = document.createElement('div');
       title.className = 'room-checklist-group-title';
@@ -906,7 +969,7 @@
         input.type = 'checkbox';
         input.value = r.id;
         input.checked = selectedIds.includes(r.id);
-        if(singleMode && !input.checked) input.disabled = true;
+        allCheckboxes.push(input);
         label.appendChild(input);
         const span = document.createElement('span');
         span.textContent = r.label + (r.sub ? ' ' + r.sub : '');
@@ -915,6 +978,16 @@
       });
       container.appendChild(grid);
     });
+    if(singleMode){
+      // comportamento "radio": si può scegliere una stanza qualsiasi, ma solo una alla volta
+      allCheckboxes.forEach(cb => {
+        cb.addEventListener('change', () => {
+          if(cb.checked){
+            allCheckboxes.forEach(other => { if(other !== cb) other.checked = false; });
+          }
+        });
+      });
+    }
     $('f-room-hint').style.display = singleMode ? 'none' : 'inline';
   }
 
