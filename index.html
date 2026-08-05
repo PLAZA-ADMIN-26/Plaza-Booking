@@ -820,20 +820,22 @@
 
     const lanesEnd = [];
     const items = [];
+    const minutesOfDay = (d) => d.getHours()*60 + d.getMinutes();
     roomBookings.forEach(item => {
       let startFrac;
       if(item.startDT < monthStartDT){
         startFrac = 0;
       } else {
         const dayIdx = item.startDT.getDate() - 1;
-        startFrac = dayIdx + (item.startDT.getHours() < 12 ? 0 : 0.5);
+        startFrac = dayIdx + (minutesOfDay(item.startDT) < 720 ? 0 : 0.5);
       }
       let endFrac;
       if(item.endDT > monthEndDT){
         endFrac = nDays;
       } else {
         const dayIdx = item.endDT.getDate() - 1;
-        endFrac = dayIdx + (item.endDT.getHours() < 12 ? 0.5 : 1);
+        // check-out entro le 12:00 (compreso) libera la stanza a metà giornata
+        endFrac = dayIdx + (minutesOfDay(item.endDT) <= 720 ? 0.5 : 1);
       }
       if(endFrac <= startFrac) endFrac = startFrac + 0.5;
 
@@ -1126,7 +1128,9 @@
     for(let d=1; d<=nDays; d++){
       const x = MARGIN + labelW + (d-1)*dayColW;
       doc.setFillColor(31,58,95);
-      doc.rect(x, y, dayColW, headerH, 'F');
+      doc.setDrawColor(70,95,130);
+      doc.setLineWidth(0.2);
+      doc.rect(x, y, dayColW, headerH, 'FD');
       doc.setFontSize(6.5);
       doc.text(String(d), x+dayColW/2, y+headerH/2+1, {align:'center'});
     }
@@ -1141,24 +1145,24 @@
       // linea più marcata tra i piani (109/201) e tra stanze e villa
       if(room.floorBreak || (isVilla && idx > 0 && roomLayouts[idx-1].room.group !== 'villa')){
         doc.setDrawColor(22,40,63);
-        doc.setLineWidth(0.7);
+        doc.setLineWidth(0.9);
         doc.line(MARGIN, y, MARGIN+usableW, y);
       }
 
       // etichetta stanza
       if(isVilla){ doc.setFillColor(234,241,220); } else { doc.setFillColor(253,243,217); }
       doc.rect(MARGIN, y, labelW, rh, 'F');
-      doc.setDrawColor(200,200,200);
-      doc.setLineWidth(0.15);
+      doc.setDrawColor(120,128,140);
+      doc.setLineWidth(0.3);
       doc.rect(MARGIN, y, labelW, rh);
       doc.setTextColor(22,40,63);
       doc.setFont('helvetica','bold');
       doc.setFontSize(8.5);
       doc.text(room.label + (room.sub ? ' ' + room.sub : ''), MARGIN+2, y+rh/2+1.2);
 
-      // celle giorno (griglia leggera)
-      doc.setDrawColor(222,225,230);
-      doc.setLineWidth(0.1);
+      // celle giorno (griglia ben visibile)
+      doc.setDrawColor(150,157,168);
+      doc.setLineWidth(0.2);
       for(let d=1; d<=nDays; d++){
         const x = MARGIN + labelW + (d-1)*dayColW;
         doc.rect(x, y, dayColW, rh);
