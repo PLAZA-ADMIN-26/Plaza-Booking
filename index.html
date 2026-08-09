@@ -323,6 +323,25 @@
   .dev-count{font-size:13px; color:var(--ink); font-weight:600;}
   .debug-info{font-size:11px; color:var(--muted); margin-top:14px; background:#f4f5f7; border-radius:8px; padding:10px 12px; line-height:1.6;}
   .debug-info b{color:var(--navy-dark);}
+  .avail-content{max-height:52vh; overflow-y:auto; border:1px solid var(--line); border-radius:8px;}
+  .avail-table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  .avail-table thead th{
+    position:sticky; top:0; z-index:1;
+    background:var(--navy); color:#fff;
+    text-align:left; padding:7px 9px;
+    font-size:10.5px; text-transform:uppercase; letter-spacing:.05em;
+  }
+  .avail-section-row td{
+    background:var(--cream); color:var(--navy-dark);
+    font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+    padding:5px 9px;
+  }
+  .avail-section-row.villa td{background:var(--villa-cream);}
+  .avail-table tbody tr:not(.avail-section-row):nth-child(even) td{background:#f7f8fa;}
+  .avail-table td{padding:7px 9px; border-bottom:1px solid var(--line); vertical-align:top;}
+  .avail-room-cell{font-weight:700; color:var(--navy-dark); white-space:nowrap; width:70px;}
+  .avail-range-item{display:inline-block; background:#eef4ff; color:var(--navy-dark); border-radius:5px; padding:2px 7px; margin:2px 4px 2px 0; font-weight:600;}
+  .avail-none{font-size:12.5px; color:var(--muted); font-style:italic;}
 
   @media (max-width:640px){
     .toolbar{padding:12px;}
@@ -491,6 +510,14 @@
     </div>
 
     <div class="dev-section">
+      <h3>Disponibilità</h3>
+      <div class="field-hint" style="margin-bottom:8px;">
+        Elenco dei periodi liberi per ogni camera, da oggi in avanti, su tutti i mesi.
+      </div>
+      <button class="btn btn-secondary" id="avail-open-btn" style="width:100%;">📊 Vedi buchi liberi (tutte le camere)</button>
+    </div>
+
+    <div class="dev-section">
       <h3>Info tecniche</h3>
       <div class="field-hint">
         Con il tuo account, aprendo una prenotazione dal calendario vedrai in fondo al modulo
@@ -502,6 +529,24 @@
       <button class="btn btn-ghost" id="dev-close-btn" style="flex:1;">Chiudi</button>
     </div>
   </div>
+</div>
+
+<!-- DISPONIBILITÀ / BUCHI LIBERI (solo Joshua) -->
+<div class="overlay" id="avail-overlay">
+  <div class="modal" style="max-width:640px;">
+    <h2>📊 Disponibilità</h2>
+    <div class="field" style="margin-bottom:12px;">
+      <label for="avail-month-picker">Mese</label>
+      <input type="month" id="avail-month-picker">
+    </div>
+    <div class="field-hint" id="avail-subtitle" style="margin-bottom:14px;"></div>
+    <div id="avail-content" class="avail-content"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="avail-close-btn" style="flex:1;">Chiudi</button>
+      <button class="btn btn-primary" id="avail-pdf-btn" style="flex:1;">📄 Genera PDF disponibilità</button>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -774,6 +819,206 @@
     }finally{
       $('dev-import-btn').disabled = false;
     }
+  });
+
+  // ---------- DISPONIBILITÀ / BUCHI LIBERI (solo Joshua, un mese alla volta) ----------
+  function computeAvailability(year, month){
+    const nDays = daysInMonth(year, month);
+    const monthStart = new Date(year, month, 1);
+    const monthEnd = new Date(year, month, nDays);
+    const realBookings = bookings.filter(b => !b.isTest);
+
+    const perRoom = ROOMS.map(room => {
+      const occupied = new Set();
+      realBookings.filter(b => b.roomId === room.id).forEach(b => {
+        const start = parseISO(b.checkIn);
+        for(let i=0; i<b.nights; i++){
+          occupied.add(dateToISO(addDays(start, i)));
+        }
+      });
+
+      const ranges = [];
+      let rangeStart = null;
+      let lastFree = null;
+      for(let cursor = new Date(monthStart); cursor <= monthEnd; cursor = addDays(cursor, 1)){
+        const iso = dateToISO(cursor);
+        if(!occupied.has(iso)){
+          if(rangeStart === null) rangeStart = new Date(cursor);
+          lastFree = new Date(cursor);
+        } else if(rangeStart !== null){
+          ranges.push({ start: rangeStart, checkout: addDays(lastFree, 1) });
+          rangeStart = null;
+        }
+      }
+      if(rangeStart !== null){
+        ranges.push({ start: rangeStart, checkout: addDays(lastFree, 1) });
+      }
+
+      return { room, ranges };
+    });
+
+    return { perRoom, monthStart, monthEnd };
+  }
+
+  // Etichetta breve: dentro il mese selezionato basta il numero del giorno;
+  // se un buco finisce nel mese successivo (ultima notte disponibile è l'ultimo giorno del mese) si specifica il mese.
+  function formatAvailRangeShort(start, checkout){
+    const nights = Math.round((checkout - start) / 86400000);
+    let label;
+    if(start.getMonth() === checkout.getMonth() && start.getFullYear() === checkout.getFullYear()){
+      label = `${start.getDate()}–${checkout.getDate()}`;
+    } else {
+      label = `${start.getDate()} ${MONTH_NAMES[start.getMonth()].slice(0,3)} – ${checkout.getDate()} ${MONTH_NAMES[checkout.getMonth()].slice(0,3)}`;
+    }
+    return `${label} (${nights} nott${nights === 1 ? 'e' : 'i'})`;
+  }
+
+  function currentAvailYearMonth(){
+    const val = $('avail-month-picker').value; // 'YYYY-MM'
+    const [y, m] = val.split('-').map(Number);
+    return { y, m: m-1 };
+  }
+
+  function renderAvailabilityPanel(){
+    const { y, m } = currentAvailYearMonth();
+    const { perRoom, monthStart } = computeAvailability(y, m);
+    $('avail-subtitle').textContent = `Camere libere in ${MONTH_NAMES[m]} ${y}.`;
+
+    const groups = [
+      { label:'Stanze', cls:'', rooms: perRoom.filter(x => x.room.group === 'stanze') },
+      { label:'Villa', cls:'villa', rooms: perRoom.filter(x => x.room.group === 'villa') }
+    ];
+
+    let html = '<table class="avail-table"><thead><tr><th>Camera</th><th>Periodi liberi</th></tr></thead><tbody>';
+    groups.forEach(g => {
+      html += `<tr class="avail-section-row ${g.cls}"><td colspan="2">${g.label}</td></tr>`;
+      g.rooms.forEach(({room, ranges}) => {
+        const roomLabel = room.label + (room.sub ? ' ' + room.sub : '');
+        const rangesHtml = ranges.length === 0
+          ? '<span class="avail-none">Nessuna disponibilità</span>'
+          : ranges.map(r => `<span class="avail-range-item">${formatAvailRangeShort(r.start, r.checkout)}</span>`).join('');
+        html += `<tr><td class="avail-room-cell">${roomLabel}</td><td>${rangesHtml}</td></tr>`;
+      });
+    });
+    html += '</tbody></table>';
+    $('avail-content').innerHTML = html;
+  }
+
+  $('avail-open-btn').addEventListener('click', () => {
+    $('avail-month-picker').value = `${viewYear}-${pad2(viewMonth+1)}`;
+    renderAvailabilityPanel();
+    $('avail-overlay').style.display = 'flex';
+  });
+  $('avail-month-picker').addEventListener('change', renderAvailabilityPanel);
+  $('avail-close-btn').addEventListener('click', () => { $('avail-overlay').style.display = 'none'; });
+  $('avail-overlay').addEventListener('click', (e) => { if(e.target.id === 'avail-overlay') $('avail-overlay').style.display = 'none'; });
+
+  $('avail-pdf-btn').addEventListener('click', () => {
+    if(!window.jspdf){
+      alert('La libreria per generare il PDF non si è caricata. Controlla la connessione internet e riprova.');
+      return;
+    }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    const { y: availY, m: availM } = currentAvailYearMonth();
+    const { perRoom } = computeAvailability(availY, availM);
+    const monthLabel = `${MONTH_NAMES[availM]} ${availY}`;
+
+    const PAGE_H = 297;
+    const MARGIN = 16;
+    const usableW = 210 - MARGIN*2;
+    const colRoomW = 30;
+    const colRangeW = usableW - colRoomW;
+    let y = MARGIN;
+
+    function drawPageHeader(isFirst){
+      doc.setFont('helvetica','bold');
+      doc.setFontSize(isFirst ? 17 : 12);
+      doc.setTextColor(31,58,95);
+      doc.text(`Albergo Plaza — Disponibilità ${monthLabel}`, MARGIN, y);
+      y += isFirst ? 7 : 6;
+      if(isFirst){
+        doc.setFont('helvetica','normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(90,90,90);
+        doc.text(`Generato il ${new Date().toLocaleString('it-IT')}`, MARGIN, y);
+        y += 7;
+      } else {
+        y += 3;
+      }
+      // intestazione tabella
+      doc.setFillColor(31,58,95);
+      doc.rect(MARGIN, y, colRoomW, 7, 'F');
+      doc.rect(MARGIN+colRoomW, y, colRangeW, 7, 'F');
+      doc.setTextColor(255,255,255);
+      doc.setFont('helvetica','bold');
+      doc.setFontSize(9);
+      doc.text('CAMERA', MARGIN+2, y+4.8);
+      doc.text('PERIODI LIBERI', MARGIN+colRoomW+2, y+4.8);
+      y += 7;
+    }
+
+    function ensureSpace(neededHeight){
+      if(y + neededHeight > PAGE_H - MARGIN){
+        doc.addPage();
+        y = MARGIN;
+        drawPageHeader(false);
+      }
+    }
+
+    drawPageHeader(true);
+
+    const groups = [
+      { label:'STANZE', fill:[253,243,217], rooms: perRoom.filter(x => x.room.group === 'stanze') },
+      { label:'VILLA', fill:[234,241,220], rooms: perRoom.filter(x => x.room.group === 'villa') }
+    ];
+
+    groups.forEach(g => {
+      ensureSpace(7);
+      doc.setFillColor(g.fill[0], g.fill[1], g.fill[2]);
+      doc.rect(MARGIN, y, usableW, 6.5, 'F');
+      doc.setFont('helvetica','bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(22,40,63);
+      doc.text(g.label, MARGIN+2, y+4.5);
+      y += 6.5;
+
+      g.rooms.forEach(({room, ranges}, idx) => {
+        const roomLabel = room.label + (room.sub ? ' ' + room.sub : '');
+        const rangeText = ranges.length === 0
+          ? 'Nessuna disponibilità'
+          : ranges.map(r => formatAvailRangeShort(r.start, r.checkout)).join('   •   ');
+
+        doc.setFont('helvetica','normal');
+        doc.setFontSize(8.5);
+        const wrapped = doc.splitTextToSize(rangeText, colRangeW - 4);
+        const rowH = Math.max(6.5, wrapped.length * 4 + 2);
+        ensureSpace(rowH);
+
+        if(idx % 2 === 0){
+          doc.setFillColor(247,248,250);
+          doc.rect(MARGIN, y, usableW, rowH, 'F');
+        }
+        doc.setDrawColor(215,218,224);
+        doc.setLineWidth(0.1);
+        doc.rect(MARGIN, y, colRoomW, rowH);
+        doc.rect(MARGIN+colRoomW, y, colRangeW, rowH);
+
+        doc.setFont('helvetica','bold');
+        doc.setFontSize(9);
+        doc.setTextColor(22,40,63);
+        doc.text(roomLabel, MARGIN+2, y+rowH/2+1.2);
+
+        doc.setFont(ranges.length === 0 ? 'helvetica' : 'helvetica', ranges.length === 0 ? 'italic' : 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(ranges.length === 0 ? 140 : 50, ranges.length === 0 ? 140 : 55, ranges.length === 0 ? 140 : 65);
+        doc.text(wrapped, MARGIN+colRoomW+2, y+4.2);
+
+        y += rowH;
+      });
+    });
+
+    doc.save(`disponibilita-plaza-${MONTH_NAMES[availM].toLowerCase()}-${availY}.pdf`);
   });
 
   // ---------- MONTH NAV ----------
